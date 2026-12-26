@@ -50,6 +50,13 @@ def rows(report, source=""):
                 "modeled_w13_rx_mib": model["predicted_w13_rx_bytes"][model_mode] / 2**20,
                 "w13_hbm_mib": r["w13_hbm_bytes"] / 2**20,
                 "torch_peak_mib": round(r["peak_torch_bytes"] / 2**20, 2),
+                "torch_reserved_mib": round(r["peak_reserved_bytes"] / 2**20, 2)
+                if "peak_reserved_bytes" in r
+                else "",
+                "free_before_mib": round(r["free_before_bytes"] / 2**20, 2)
+                if "free_before_bytes" in r
+                else "",
+                "memory_pressure": r.get("memory_pressure", ""),
                 "samples": len(timing["samples"]),
                 "gpu_p50_ms": round(timing["median"], 5),
                 "gpu_p90_ms": round(timing["p90"], 5),

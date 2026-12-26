@@ -191,3 +191,5 @@ class ProtocolTests(unittest.TestCase):
         self.assertIsNone(recommend(rows[1:], "flashinfer"))
         rows.append(result("fused_uva", 8.1, 9, 9))
         self.assertEqual(recommend(rows, "flashinfer"), "fused_uva")
+        rows[0]["memory_pressure"] = True
+        self.assertIsNone(recommend(rows, "flashinfer"))

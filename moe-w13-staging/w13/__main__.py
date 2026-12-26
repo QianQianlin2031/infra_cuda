@@ -183,6 +183,8 @@ def measure(bank, routes, op, args, modes, case):
         if args.routing == "online" and timing_args.routing == "fused":
             mode = result["mode"] = "fused_uva"
         case["results"].append(result)
+        if result["memory_pressure"]:
+            print(f"  WARNING: possible memory pressure in {mode}. Rerun in a fresh process.")
         q = result["gpu_ms"]
         check = result["validation"]
         err = "exact" if check["exact"] else f"rel-L2 {check['rel_l2']:.5f}"
@@ -241,6 +243,9 @@ def run(args):
                 flush=True,
             )
             if device == "cuda":
+                if args.backend != "flashinfer":
+                    op = None
+                torch.cuda.empty_cache()
                 if args.backend == "traffic":
                     op = TrafficProbe(bank, routes, args.tile)
                 elif args.backend == "fc1":

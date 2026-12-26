@@ -73,6 +73,7 @@ def timed_steps(step, label, samples, profile):
     end.record()
     end.synchronize()
     torch.cuda.reset_peak_memory_stats()
+    free, total = torch.cuda.mem_get_info()
     gpu_ms, wall_ms = [], []
     with torch.cuda.profiler.profile() if profile else nullcontext():
         for index in range(samples):
@@ -86,14 +87,23 @@ def timed_steps(step, label, samples, profile):
                 gpu_ms.append(start.elapsed_time(end))
     if min(gpu_ms) <= 0:
         raise RuntimeError("Invalid CUDA event duration")
+    reserved = torch.cuda.max_memory_reserved()
     return {
         "gpu_ms": summary(gpu_ms),
         "wall_ms": summary(wall_ms),
         "peak_torch_bytes": torch.cuda.max_memory_allocated(),
+        "peak_reserved_bytes": reserved,
+        "free_before_bytes": free,
+        "memory_pressure": free == 0 or reserved > total,
     }
 
 
 def benchmark_mode(bank, routes, op, reference, mode, args):
+    # In particular, on WDDM cached split blocks can push later modes beyond
+    # the local device budget. Release unused segments *before* warmup, never
+    # inside a forward or in the timed range.
+    torch.cuda.synchronize()
+    torch.cuda.empty_cache()
     runner = W13Runner(
         bank, mode, args.chunk_experts, merge="cat" if args.backend == "fc1" else "sum"
     )
@@ -125,7 +135,11 @@ def benchmark_mode(bank, routes, op, reference, mode, args):
 def recommend(rows, backend, margin=0.05):
     """Conservative per-case recommendation, not a generalized online policy."""
     indexed = {row["mode"]: row for row in rows}
-    if backend != "flashinfer" or "uva" not in indexed:
+    if (
+        backend != "flashinfer"
+        or "uva" not in indexed
+        or any(r.get("memory_pressure") for r in rows)
+    ):
         return None
     bases = [indexed[k] for k in ("fused_uva", "uva") if k in indexed]
     baseline = min(base["gpu_ms"]["median"] for base in bases)
